@@ -10,10 +10,10 @@ class GPTConfig:
     n_head: int = 8
     n_embd: int = 256
     dropout: float = 0.1
-    prenorm: bool = False
-    norm: str = "layer"
-    pos: str = "learned"
+    prenorm: bool = True
+    norm: str = "rms"
+    pos: str = "rope"
     rope_base: float = 10000.0
-    mlp: str = "gelu"
+    mlp: str = "swiglu"
     swiglu_hidden: int = 682
-    qk_norm: bool = False
+    qk_norm: bool = True
