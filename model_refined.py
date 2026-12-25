@@ -107,6 +107,26 @@ class MLP(nn.Module):
         return self.dropout(self.c_proj(self.gelu(self.c_fc(x))))
 
 
+class SwiGLU(nn.Module):
+    def __init__(self, config):
+        super().__init__()
+        self.c_gate = nn.Linear(config.n_embd, config.swiglu_hidden, bias=False)
+        self.c_fc = nn.Linear(config.n_embd, config.swiglu_hidden, bias=False)
+        self.c_proj = nn.Linear(config.swiglu_hidden, config.n_embd, bias=False)
+        self.dropout = nn.Dropout(config.dropout)
+
+    def forward(self, x):
+        return self.dropout(self.c_proj(F.silu(self.c_gate(x)) * self.c_fc(x)))
+
+
+def make_mlp(config):
+    if config.mlp == "gelu":
+        return MLP(config)
+    if config.mlp == "swiglu":
+        return SwiGLU(config)
+    raise ValueError(f"Unknown MLP: {config.mlp}")
+
+
 class Block(nn.Module):
     def __init__(self, config):
         super().__init__()
@@ -114,7 +134,7 @@ class Block(nn.Module):
         self.ln_1 = make_norm(config)
         self.attn = CausalSelfAttention(config)
         self.ln_2 = make_norm(config)
-        self.mlp = MLP(config)
+        self.mlp = make_mlp(config)
 
     def forward(self, x):
         """Transformer block."""

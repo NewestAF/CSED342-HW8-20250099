@@ -14,3 +14,5 @@ class GPTConfig:
     norm: str = "layer"
     pos: str = "learned"
     rope_base: float = 10000.0
+    mlp: str = "gelu"
+    swiglu_hidden: int = 682
