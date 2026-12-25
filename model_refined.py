@@ -26,6 +26,12 @@ def get_batch(data, batch_size, block_size, device="cpu", generator=None):
     return x, y
 
 
+def rotate(x, cos, sin):
+    half = x.shape[-1] // 2
+    x1, x2 = x[..., :half], x[..., half:]
+    return torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1)
+
+
 class CausalSelfAttention(nn.Module):
     def __init__(self, config):
         super().__init__()
@@ -43,6 +49,12 @@ class CausalSelfAttention(nn.Module):
             .view(1, 1, config.block_size, config.block_size),
             persistent=False,
         )
+        self.rope = config.pos == "rope"
+        if self.rope:
+            inv_freq = 1.0 / (config.rope_base ** (torch.arange(0, self.head_dim, 2).float() / self.head_dim))
+            angles = torch.arange(config.block_size).float()[:, None] * inv_freq[None, :]
+            self.register_buffer("rope_cos", angles.cos()[None, None], persistent=False)
+            self.register_buffer("rope_sin", angles.sin()[None, None], persistent=False)
 
     def forward(self, x):
         """Masked multi-head attention."""
@@ -53,6 +65,9 @@ class CausalSelfAttention(nn.Module):
                    .transpose(1, 2) for a in (q, k, v)]
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
+        if self.rope:
+            cos, sin = self.rope_cos[:, :, :length], self.rope_sin[:, :, :length]
+            q, k = rotate(q, cos, sin), rotate(k, cos, sin)
         scores = q @ k.transpose(-2, -1) / math.sqrt(self.head_dim)
         scores = scores.masked_fill(~mask, float("-inf"))
         weights = self.attn_dropout(F.softmax(scores, dim=-1))
@@ -115,7 +130,12 @@ class GPT(nn.Module):
         super().__init__()
         self.config = config
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
-        self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        if config.pos == "learned":
+            self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        elif config.pos == "rope":
+            self.wpe = None
+        else:
+            raise ValueError(f"Unknown position encoding: {config.pos}")
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
         self.ln_f = make_norm(config) if config.prenorm else None
@@ -143,8 +163,10 @@ class GPT(nn.Module):
         """Predict next-token logits of shape (B, T, V), where V=512."""
         positions = torch.arange(idx.shape[1], device=idx.device)
         token_embeddings = self.wte(idx)
-        position_embeddings = self.wpe(positions)
-        x = self.drop(token_embeddings + position_embeddings)
+        if self.wpe is not None:
+            x = self.drop(token_embeddings + self.wpe(positions))
+        else:
+            x = self.drop(token_embeddings)
         for block in self.blocks:
             x = block(x)
         if self.ln_f is not None:

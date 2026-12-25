@@ -12,3 +12,5 @@ class GPTConfig:
     dropout: float = 0.1
     prenorm: bool = False
     norm: str = "layer"
+    pos: str = "learned"
+    rope_base: float = 10000.0
