@@ -16,7 +16,9 @@ Complete this table after training the baseline model (Problem 2). Include the s
 
 | Model | Validation PPL ↓ | Test PPL ↓ | Parameters |
 | :--- | ---: | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.1934 | 8.0538 | 4,902,400 |
+
+Trained with the default settings on an RTX 4080 SUPER (about 2 minutes).
 
 **Report:** [Final report PDF](report/final_report.pdf) (create the `report/` directory yourself).
 
