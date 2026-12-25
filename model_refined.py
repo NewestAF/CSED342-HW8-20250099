@@ -26,6 +26,16 @@ def get_batch(data, batch_size, block_size, device="cpu", generator=None):
     return x, y
 
 
+class RMSNorm(nn.Module):
+    def __init__(self, size, eps=1e-5):
+        super().__init__()
+        self.eps = eps
+        self.weight = nn.Parameter(torch.ones(size))
+
+    def forward(self, x):
+        return x * torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + self.eps) * self.weight
+
+
 def rotate(x, cos, sin):
     half = x.shape[-1] // 2
     x1, x2 = x[..., :half], x[..., half:]
@@ -49,6 +59,8 @@ class CausalSelfAttention(nn.Module):
             .view(1, 1, config.block_size, config.block_size),
             persistent=False,
         )
+        self.q_norm = RMSNorm(self.head_dim) if config.qk_norm else None
+        self.k_norm = RMSNorm(self.head_dim) if config.qk_norm else None
         self.rope = config.pos == "rope"
         if self.rope:
             inv_freq = 1.0 / (config.rope_base ** (torch.arange(0, self.head_dim, 2).float() / self.head_dim))
@@ -65,6 +77,8 @@ class CausalSelfAttention(nn.Module):
                    .transpose(1, 2) for a in (q, k, v)]
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
+        if self.q_norm is not None:
+            q, k = self.q_norm(q), self.k_norm(k)
         if self.rope:
             cos, sin = self.rope_cos[:, :, :length], self.rope_sin[:, :, :length]
             q, k = rotate(q, cos, sin), rotate(k, cos, sin)
@@ -74,16 +88,6 @@ class CausalSelfAttention(nn.Module):
         out = weights @ v
         out = out.transpose(1, 2).reshape(batch_size, length, embedding_size)
         return self.resid_dropout(self.c_proj(out))
-
-
-class RMSNorm(nn.Module):
-    def __init__(self, size, eps=1e-5):
-        super().__init__()
-        self.eps = eps
-        self.weight = nn.Parameter(torch.ones(size))
-
-    def forward(self, x):
-        return x * torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + self.eps) * self.weight
 
 
 def make_norm(config, size=None):

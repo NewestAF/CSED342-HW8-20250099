@@ -16,3 +16,4 @@ class GPTConfig:
     rope_base: float = 10000.0
     mlp: str = "gelu"
     swiglu_hidden: int = 682
+    qk_norm: bool = False
