@@ -135,8 +135,16 @@ Keep the optional model within 5M parameters and use the same dataset and evalua
 
 | Method / change (optional) | Validation PPL ↓ | Parameters |
 | :--- | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] |
-| Your experiment | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.19 | 4,902,400 |
+| + pre-norm, RMSNorm, RoPE, SwiGLU, QK norm (5k steps) | 5.46 | 4,856,448 |
+| + dropout 0, lr 1e-3 (5k steps) | 5.01 | 4,856,448 |
+| + dropout 0.1, lr 1e-3, 40k steps (final) | 4.17 | 4,856,448 |
+
+The final model (`runs/refinement/best.pt`) has test PPL 4.13. See the report for the step-by-step comparison. To train it:
+
+```bash
+python train.py --module model_refined --config configs/refined_long.json --out runs/refinement --device auto
+```
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
